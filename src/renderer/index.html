@@ -15,6 +15,20 @@
         <button type="button" data-action="add-first">添加第一条提示词</button>
       </section>
       <button type="button" data-action="add" hidden>添加提示词</button>
+      <section class="search-controls" aria-label="搜索提示词" hidden>
+        <label>
+          搜索提示词
+          <input class="search-input" type="search" />
+        </label>
+        <fieldset class="search-scopes" role="radiogroup" aria-label="搜索范围">
+          <legend>搜索范围</legend>
+          <label><input type="radio" name="searchScope" value="all" checked />全部</label>
+          <label><input type="radio" name="searchScope" value="tags" />仅标签</label>
+          <label><input type="radio" name="searchScope" value="categories" />仅分类</label>
+          <label><input type="radio" name="searchScope" value="content" />仅提示词内容</label>
+        </fieldset>
+      </section>
+      <p class="no-search-results" hidden>没有匹配的提示词</p>
       <section class="prompt-list" aria-label="提示词列表"></section>
       <section class="organization-manager" aria-label="分类与标签管理">
         <h2>分类与标签管理</h2>

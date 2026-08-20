@@ -11,6 +11,7 @@
     "test:ticket01": "npm run build && playwright test tests/ticket-01.spec.ts",
     "test:ticket02": "npm run build && playwright test tests/ticket-02.spec.ts",
     "test:ticket03": "npm run build && playwright test tests/ticket-03.spec.ts",
+    "test:ticket04": "npm run build && playwright test tests/ticket-04.spec.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

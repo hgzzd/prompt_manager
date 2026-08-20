@@ -8,6 +8,10 @@ const discardDialog = document.querySelector(".discard-dialog");
 const deleteDialog = document.querySelector(".delete-dialog");
 const deleteButton = document.querySelector("[data-action='delete']");
 const organizationManager = document.querySelector(".organization-manager");
+const searchControls = document.querySelector(".search-controls");
+const searchInput = document.querySelector(".search-input");
+const searchScopes = document.querySelector(".search-scopes");
+const noSearchResults = document.querySelector(".no-search-results");
 let prompts = [];
 let categories = [];
 let tags = [];
@@ -18,36 +22,41 @@ let pendingStayAction = null;
 let stagedCategories = [];
 let stagedTags = [];
 let nextStagedOrganizationId = 0;
+let searchRevision = 0;
 
-function showPrompts(nextPrompts) {
-  prompts = nextPrompts;
+function showPrompts(results) {
   promptList.replaceChildren();
   emptyState.hidden = prompts.length !== 0;
   addButton.hidden = prompts.length === 0;
+  searchControls.hidden = prompts.length === 0;
+  noSearchResults.hidden =
+    prompts.length === 0 || results.length !== 0 || searchInput.value.trim().length === 0;
 
-  for (const prompt of prompts) {
+  for (const result of results) {
+    const prompt = result.prompt;
     const article = document.createElement("article");
     article.className = "prompt-card";
     article.setAttribute("aria-label", prompt.title);
 
     const heading = document.createElement("h2");
-    heading.textContent = prompt.title;
+    appendHighlightedText(heading, result.title);
     const body = document.createElement("pre");
-    body.textContent = prompt.body;
-    const category = categories.find((candidate) => candidate.id === prompt.categoryId);
-    const promptTags = prompt.tagIds
-      .map((id) => tags.find((candidate) => candidate.id === id))
-      .filter(Boolean);
+    appendHighlightedText(body, result.bodySummary);
 
     article.append(heading, body);
-    if (category) {
+    if (result.category) {
       const categoryText = document.createElement("p");
-      categoryText.textContent = `分类：${category.name}`;
+      categoryText.append("分类：");
+      appendHighlightedText(categoryText, result.category.text);
       article.append(categoryText);
     }
-    if (promptTags.length > 0) {
+    if (result.tags.length > 0) {
       const tagText = document.createElement("p");
-      tagText.textContent = `标签：${promptTags.map((tag) => tag.name).join("、")}`;
+      tagText.append("标签：");
+      result.tags.forEach((tag, index) => {
+        if (index > 0) tagText.append("、");
+        appendHighlightedText(tagText, tag.text);
+      });
       article.append(tagText);
     }
     article.addEventListener("click", () => {
@@ -58,6 +67,29 @@ function showPrompts(nextPrompts) {
     });
     promptList.append(article);
   }
+}
+
+function appendHighlightedText(container, segments) {
+  for (const segment of segments) {
+    const node = segment.matched ? document.createElement("mark") : document.createTextNode(segment.text);
+    if (segment.matched) node.textContent = segment.text;
+    container.append(node);
+  }
+}
+
+function selectedSearchScope() {
+  return searchScopes.querySelector("input[name='searchScope']:checked").value;
+}
+
+async function runSearch() {
+  const revision = ++searchRevision;
+  const result = await window.promptManager.searchLibrary(searchInput.value, selectedSearchScope());
+  if (revision !== searchRevision) return;
+  if (!result.ok) {
+    showError(result.error);
+    return;
+  }
+  showPrompts(result.results);
 }
 
 function renderOrganizationManager() {
@@ -129,7 +161,8 @@ async function refreshLibrary() {
   }
   categories = result.library.categories;
   tags = result.library.tags;
-  showPrompts(result.library.prompts);
+  prompts = result.library.prompts;
+  await runSearch();
   renderOrganizationManager();
 }
 
@@ -218,7 +251,6 @@ function closeForm() {
   promptForm.hidden = true;
   organizationManager.hidden = false;
   deleteButton.hidden = true;
-  showPrompts(prompts);
 }
 
 function isFormDirty() {
@@ -343,5 +375,8 @@ promptForm.addEventListener("submit", async (event) => {
   closeForm();
   await refreshLibrary();
 });
+
+searchInput.addEventListener("input", () => void runSearch());
+searchScopes.addEventListener("change", () => void runSearch());
 
 void refreshLibrary();

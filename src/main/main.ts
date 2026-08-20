@@ -7,6 +7,7 @@ import {
   PromptValidationError,
   type PromptInput
 } from "./library";
+import { searchLibrary, searchScopes, type SearchScope } from "./search";
 
 const testMode = process.env.PROMPT_MANAGER_TEST_MODE === "1";
 const dataDirectory =
@@ -38,6 +39,19 @@ ipcMain.handle("library:load", async () => {
     return { ok: true, library: await library.loadLibrary() } as const;
   } catch {
     return { ok: false, error: "读取资料库失败，请重试" } as const;
+  }
+});
+ipcMain.handle("library:search", async (_event, query: unknown, scope: unknown) => {
+  try {
+    if (typeof query !== "string" || !isSearchScope(scope)) {
+      return { ok: false, error: "无法搜索提示词" } as const;
+    }
+    return {
+      ok: true,
+      results: searchLibrary(await library.loadLibrary(), query, scope)
+    } as const;
+  } catch {
+    return { ok: false, error: "搜索失败，请重试" } as const;
   }
 });
 ipcMain.handle("library:create-prompt", async (_event, input: unknown) => {
@@ -201,6 +215,10 @@ function isOrganizationChoice(input: unknown): boolean {
     (choice.type === "existing" && typeof choice.id === "string") ||
     (choice.type === "new" && typeof choice.name === "string")
   );
+}
+
+function isSearchScope(input: unknown): input is SearchScope {
+  return typeof input === "string" && searchScopes.includes(input as SearchScope);
 }
 
 async function handleOrganizationRename(

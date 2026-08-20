@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from "electron";
 import type { LocalLibrary, Prompt, PromptInput } from "./library";
+import type { PromptSearchResult, SearchScope } from "./search";
 
 type LoadLibraryResult =
   | { ok: true; library: LocalLibrary }
@@ -11,9 +12,14 @@ type SavePromptResult =
 
 type DeletePromptResult = { ok: true } | { ok: false; error: string };
 type OrganizationMutationResult = { ok: true } | { ok: false; error: string };
+type SearchResult =
+  | { ok: true; results: PromptSearchResult[] }
+  | { ok: false; error: string };
 
 contextBridge.exposeInMainWorld("promptManager", {
   loadLibrary: (): Promise<LoadLibraryResult> => ipcRenderer.invoke("library:load"),
+  searchLibrary: (query: string, scope: SearchScope): Promise<SearchResult> =>
+    ipcRenderer.invoke("library:search", query, scope),
   createPrompt: (input: PromptInput): Promise<SavePromptResult> =>
     ipcRenderer.invoke("library:create-prompt", input),
   updatePrompt: (

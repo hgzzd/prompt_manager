@@ -4,9 +4,10 @@ import {
   test as base,
   type ElectronApplication
 } from "@playwright/test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { LocalLibrary } from "../src/main/library";
 
 const projectRoot = path.resolve(__dirname, "..");
 
@@ -15,6 +16,7 @@ type ApplicationFixture = {
   launchApplication: (
     overrides?: NodeJS.ProcessEnv
   ) => Promise<ElectronApplication>;
+  seedLibrary: (library: LocalLibrary) => Promise<void>;
   readPersistedPrompts: () => Promise<
     Array<{ title: string; createdAt: string; lastUsedAt: string | null }>
   >;
@@ -49,6 +51,16 @@ export const test = base.extend<ApplicationFixture>({
         .catch(() => undefined);
       await application.close().catch(() => undefined);
     }
+  },
+  seedLibrary: async ({ dataDirectory }, use) => {
+    await use(async (library) => {
+      await mkdir(dataDirectory, { recursive: true });
+      await writeFile(
+        path.join(dataDirectory, "library.json"),
+        JSON.stringify(library),
+        "utf8"
+      );
+    });
   },
   readPersistedPrompts: async ({ dataDirectory }, use) => {
     await use(async () => {

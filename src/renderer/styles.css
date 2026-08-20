@@ -27,7 +27,8 @@ main {
 
 .prompt-form[hidden],
 .empty-state[hidden],
-.error[hidden] {
+.error[hidden],
+.no-search-results[hidden] {
   display: none;
 }
 
@@ -51,6 +52,27 @@ textarea {
 
 .prompt-card pre {
   white-space: pre-wrap;
+}
+
+.search-controls {
+  margin-block: 1rem;
+}
+
+.search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.search-scopes label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.search-scopes input {
+  width: auto;
 }
 
 .form-actions {
