@@ -8,7 +8,13 @@
   - [x] 验证隔离真实资料库、失败原子性、重启持久化与中文界面
   - [x] 运行 typecheck、相关测试、全量测试和构建
   - [x] 对本 Ticket 运行双轴 code review，修复阻塞项并本地提交
-- [ ] Ticket 02：完成提示词查看、编辑和删除闭环
+- [x] Ticket 02：完成提示词查看、编辑和删除闭环
+  - [x] 选择提示词进入直接可编辑表单，显式保存并跨重启保留
+  - [x] 取消编辑放弃暂存更改，不产生自动保存或草稿
+  - [x] 切换提示词与关闭窗口时对脏表单执行放弃确认
+  - [x] 删除前确认，覆盖取消与永久删除
+  - [x] 以可控故障验证保存和删除失败的中文错误及原子性
+  - [x] 运行 typecheck、Ticket 测试、全量测试、构建、双轴 review 并提交
 - [ ] Ticket 03：使用分类和标签组织提示词
 - [ ] Ticket 04：在管理窗口完成统一搜索
 - [ ] Ticket 05：通过快捷窗口完成取用闭环
@@ -32,6 +38,9 @@
 - Ticket 01：Electron + TypeScript 最小桌面切片完成；8 个 Playwright 场景通过真实窗口与隔离资料库验证保存、校验、正文保真、重复、重启和读写失败原子性。
 - Ticket 01 门禁：`npm run typecheck`、`npm run test:ticket01`（8/8）、`npm test`（8/8）、`npm run build`、`git diff --check` 全部通过。
 - Ticket 01 双轴 review：Standards 1 个 hard finding 与 2 个代码气味、Spec 3 个重要问题均已处理；最终复审 Standards 0 findings、Spec 0 findings。
+- Ticket 02：查看、显式编辑、取消、脏表单离开确认和永久删除闭环完成；11 个专项 Electron 工作流覆盖窗口关闭、应用退出、渲染器加载失败、字段校验和写入失败原子性。
+- Ticket 02 门禁：`npm run typecheck`、`npm run test:ticket02`（11/11）、`npm test`（19/19）、`npm run build`、`git diff --check` 全部通过。
+- Ticket 02 双轴 review：首轮 Standards 2 findings、Spec 2 findings 均已处理；最终复审 Standards 0 findings、Spec 0 findings。
 - 待 02–11 完成后继续记录逐票 commit、验证命令、结果和剩余平台认证边界。
 
 - [x] 读取访谈、领域建模与仓库工作流规则

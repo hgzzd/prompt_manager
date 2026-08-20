@@ -9,6 +9,7 @@
     "dev": "npm run build && electron .",
     "test": "npm run build && playwright test",
     "test:ticket01": "npm run build && playwright test tests/ticket-01.spec.ts",
+    "test:ticket02": "npm run build && playwright test tests/ticket-02.spec.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {

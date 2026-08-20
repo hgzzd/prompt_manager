@@ -44,6 +44,9 @@ export const test = base.extend<ApplicationFixture>({
     });
 
     for (const application of applications.reverse()) {
+      await application
+        .evaluate(({ app }) => app.exit())
+        .catch(() => undefined);
       await application.close().catch(() => undefined);
     }
   },

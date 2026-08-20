@@ -22,7 +22,7 @@ export class PromptValidationError extends Error {
   }
 }
 
-export type CreatePromptInput = {
+export type PromptInput = {
   title: string;
   body: string;
 };
@@ -39,20 +39,13 @@ export class PromptLibrary {
     return library.prompts;
   }
 
-  async createPrompt(input: CreatePromptInput): Promise<Prompt> {
-    const title = input.title.trim();
-    if (title.length === 0) {
-      throw new PromptValidationError("标题不能为空");
-    }
-    if (input.body.trim().length === 0) {
-      throw new PromptValidationError("正文不能为空");
-    }
+  async createPrompt(input: PromptInput): Promise<Prompt> {
+    const normalizedInput = validatePromptInput(input);
 
     const library = await this.repository.load();
     const prompt: Prompt = {
       id: this.createId(),
-      title,
-      body: input.body,
+      ...normalizedInput,
       createdAt: this.now().toISOString(),
       lastUsedAt: null
     };
@@ -63,4 +56,43 @@ export class PromptLibrary {
 
     return prompt;
   }
+
+  async updatePrompt(id: string, input: PromptInput): Promise<Prompt> {
+    const normalizedInput = validatePromptInput(input);
+    const library = await this.repository.load();
+    const promptIndex = library.prompts.findIndex((prompt) => prompt.id === id);
+    const currentPrompt = library.prompts[promptIndex];
+    if (!currentPrompt) {
+      throw new Error("prompt not found");
+    }
+
+    const prompt: Prompt = {
+      ...currentPrompt,
+      ...normalizedInput
+    };
+    const prompts = [...library.prompts];
+    prompts[promptIndex] = prompt;
+    await this.repository.replace({ prompts });
+    return prompt;
+  }
+
+  async deletePrompt(id: string): Promise<void> {
+    const library = await this.repository.load();
+    const prompts = library.prompts.filter((prompt) => prompt.id !== id);
+    if (prompts.length === library.prompts.length) {
+      throw new Error("prompt not found");
+    }
+    await this.repository.replace({ prompts });
+  }
+}
+
+function validatePromptInput(input: PromptInput): PromptInput {
+  const title = input.title.trim();
+  if (title.length === 0) {
+    throw new PromptValidationError("标题不能为空");
+  }
+  if (input.body.trim().length === 0) {
+    throw new PromptValidationError("正文不能为空");
+  }
+  return { title, body: input.body };
 }

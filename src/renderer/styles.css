@@ -53,6 +53,19 @@ textarea {
   white-space: pre-wrap;
 }
 
+.form-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.discard-dialog,
+.delete-dialog {
+  max-width: 360px;
+  border: 1px solid CanvasText;
+  border-radius: 8px;
+  padding: 24px;
+}
+
 .error {
   color: #b42318;
 }

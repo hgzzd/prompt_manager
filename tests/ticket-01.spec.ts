@@ -119,6 +119,7 @@ test("持久化失败显示中文错误且重启后没有部分保存", async ({
   await expect(failingWindow.getByRole("alert")).toHaveText("保存失败，请重试");
   await expect(failingWindow.getByRole("article", { name: "原有提示词" })).toBeVisible();
   await expect(failingWindow.getByRole("article", { name: "不应保存" })).toHaveCount(0);
+  await failingWindow.getByRole("button", { name: "取消" }).click();
   await failingRun.close();
 
   const verificationRun = await launchApplication();

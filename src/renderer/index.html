@@ -17,7 +17,7 @@
       <button type="button" data-action="add" hidden>添加提示词</button>
       <section class="prompt-list" aria-label="提示词列表"></section>
       <form class="prompt-form" hidden>
-        <h2>添加提示词</h2>
+        <h2 class="prompt-form-title">添加提示词</h2>
         <label>
           标题
           <input name="title" type="text" />
@@ -26,8 +26,28 @@
           正文
           <textarea name="body" rows="12"></textarea>
         </label>
-        <button type="submit">保存</button>
+        <div class="form-actions">
+          <button type="submit">保存</button>
+          <button type="button" data-action="cancel">取消</button>
+          <button type="button" data-action="delete" hidden>删除提示词</button>
+        </div>
       </form>
+      <dialog class="discard-dialog" role="alertdialog" aria-labelledby="discard-title">
+        <h2 id="discard-title">放弃未保存更改？</h2>
+        <p>当前更改尚未保存。</p>
+        <div class="form-actions">
+          <button type="button" data-action="keep-editing">返回编辑</button>
+          <button type="button" data-action="discard">放弃更改</button>
+        </div>
+      </dialog>
+      <dialog class="delete-dialog" role="alertdialog" aria-labelledby="delete-title">
+        <h2 id="delete-title">永久删除提示词？</h2>
+        <p>删除后无法恢复。</p>
+        <div class="form-actions">
+          <button type="button" data-action="cancel-delete">取消删除</button>
+          <button type="button" data-action="confirm-delete">永久删除</button>
+        </div>
+      </dialog>
     </main>
     <script src="renderer.js"></script>
   </body>
