@@ -1,8 +1,8 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { Prompt, PromptInput } from "./library";
+import type { LocalLibrary, Prompt, PromptInput } from "./library";
 
-type ListPromptsResult =
-  | { ok: true; prompts: Prompt[] }
+type LoadLibraryResult =
+  | { ok: true; library: LocalLibrary }
   | { ok: false; error: string };
 
 type SavePromptResult =
@@ -10,10 +10,10 @@ type SavePromptResult =
   | { ok: false; error: string };
 
 type DeletePromptResult = { ok: true } | { ok: false; error: string };
+type OrganizationMutationResult = { ok: true } | { ok: false; error: string };
 
 contextBridge.exposeInMainWorld("promptManager", {
-  listPrompts: (): Promise<ListPromptsResult> =>
-    ipcRenderer.invoke("library:list-prompts"),
+  loadLibrary: (): Promise<LoadLibraryResult> => ipcRenderer.invoke("library:load"),
   createPrompt: (input: PromptInput): Promise<SavePromptResult> =>
     ipcRenderer.invoke("library:create-prompt", input),
   updatePrompt: (
@@ -23,6 +23,14 @@ contextBridge.exposeInMainWorld("promptManager", {
     ipcRenderer.invoke("library:update-prompt", id, input),
   deletePrompt: (id: string): Promise<DeletePromptResult> =>
     ipcRenderer.invoke("library:delete-prompt", id),
+  renameCategory: (id: string, name: string): Promise<OrganizationMutationResult> =>
+    ipcRenderer.invoke("library:rename-category", id, name),
+  deleteCategory: (id: string): Promise<OrganizationMutationResult> =>
+    ipcRenderer.invoke("library:delete-category", id),
+  renameTag: (id: string, name: string): Promise<OrganizationMutationResult> =>
+    ipcRenderer.invoke("library:rename-tag", id, name),
+  deleteTag: (id: string): Promise<OrganizationMutationResult> =>
+    ipcRenderer.invoke("library:delete-tag", id),
   onCloseRequested: (listener: () => void): void => {
     ipcRenderer.on("management-window:close-requested", listener);
     ipcRenderer.send("management-window:ready");

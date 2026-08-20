@@ -16,6 +16,17 @@
       </section>
       <button type="button" data-action="add" hidden>添加提示词</button>
       <section class="prompt-list" aria-label="提示词列表"></section>
+      <section class="organization-manager" aria-label="分类与标签管理">
+        <h2>分类与标签管理</h2>
+        <div class="category-manager">
+          <h3>分类</h3>
+          <div class="category-manager-list"></div>
+        </div>
+        <div class="tag-manager">
+          <h3>标签</h3>
+          <div class="tag-manager-list"></div>
+        </div>
+      </section>
       <form class="prompt-form" hidden>
         <h2 class="prompt-form-title">添加提示词</h2>
         <label>
@@ -26,6 +37,28 @@
           正文
           <textarea name="body" rows="12"></textarea>
         </label>
+        <label>
+          分类
+          <select name="category"></select>
+        </label>
+        <div class="inline-create">
+          <label>
+            新分类
+            <input name="newCategory" type="text" />
+          </label>
+          <button type="button" data-action="create-category">创建分类</button>
+        </div>
+        <fieldset class="tag-choices">
+          <legend>标签</legend>
+          <div class="tag-options"></div>
+        </fieldset>
+        <div class="inline-create">
+          <label>
+            新标签
+            <input name="newTag" type="text" />
+          </label>
+          <button type="button" data-action="create-tag">创建标签</button>
+        </div>
         <div class="form-actions">
           <button type="submit">保存</button>
           <button type="button" data-action="cancel">取消</button>

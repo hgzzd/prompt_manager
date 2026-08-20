@@ -3,25 +3,29 @@ import { mkdir, open, readFile, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import type { LibraryRepository, LocalLibrary } from "./library";
 
-const emptyLibrary = (): LocalLibrary => ({ prompts: [] });
+const emptyLibrary = (): LocalLibrary => ({ prompts: [], categories: [], tags: [] });
 
 export class JsonLibraryRepository implements LibraryRepository {
   private readonly libraryPath: string;
 
   constructor(
     private readonly dataDirectory: string,
-    private readonly failures: { read?: boolean; write?: boolean } = {}
+    private readonly controls: {
+      read?: boolean;
+      write?: boolean;
+      writeDelayMs?: number;
+    } = {}
   ) {
     this.libraryPath = path.join(dataDirectory, "library.json");
   }
 
   async load(): Promise<LocalLibrary> {
-    if (this.failures.read) {
+    if (this.controls.read) {
       throw new Error("simulated persistence failure");
     }
     try {
       const source = await readFile(this.libraryPath, "utf8");
-      return JSON.parse(source) as LocalLibrary;
+      return normalizeLibrary(JSON.parse(source));
     } catch (error) {
       if (isMissingFile(error)) {
         return emptyLibrary();
@@ -46,7 +50,11 @@ export class JsonLibraryRepository implements LibraryRepository {
         await file.close();
       }
 
-      if (this.failures.write) {
+      if (this.controls.writeDelayMs) {
+        await new Promise((resolve) => setTimeout(resolve, this.controls.writeDelayMs));
+      }
+
+      if (this.controls.write) {
         throw new Error("simulated persistence failure");
       }
 
@@ -56,6 +64,19 @@ export class JsonLibraryRepository implements LibraryRepository {
       throw error;
     }
   }
+}
+
+function normalizeLibrary(source: unknown): LocalLibrary {
+  const library = source as Partial<LocalLibrary>;
+  return {
+    prompts: (library.prompts ?? []).map((prompt) => ({
+      ...prompt,
+      categoryId: prompt.categoryId ?? null,
+      tagIds: prompt.tagIds ?? []
+    })),
+    categories: library.categories ?? [],
+    tags: library.tags ?? []
+  };
 }
 
 function isMissingFile(error: unknown): error is NodeJS.ErrnoException {

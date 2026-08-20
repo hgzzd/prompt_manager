@@ -15,7 +15,14 @@
   - [x] 删除前确认，覆盖取消与永久删除
   - [x] 以可控故障验证保存和删除失败的中文错误及原子性
   - [x] 运行 typecheck、Ticket 测试、全量测试、构建、双轴 review 并提交
-- [ ] Ticket 03：使用分类和标签组织提示词
+- [x] Ticket 03：使用分类和标签组织提示词
+  - [x] 扩展本地资料库为稳定身份的分类、标签和提示词关系，并兼容 01–02 既有记录
+  - [x] 以运行中应用 seam 验证内联创建、单分类、多标签和跨重启关系保留
+  - [x] 验证名称整理、空名拒绝、集合内大小写不敏感唯一和跨集合同名
+  - [x] 验证重命名同步反映到既有关联，未使用组织实体不会自动删除
+  - [x] 验证删除分类/标签只移除对应关系且不删除提示词
+  - [x] 以可控写故障验证关系保存、重命名和删除均不暴露部分状态
+  - [x] 运行 typecheck、Ticket 测试、全量测试、构建、双轴 review 并提交
 - [ ] Ticket 04：在管理窗口完成统一搜索
 - [ ] Ticket 05：通过快捷窗口完成取用闭环
 - [ ] Ticket 06：让资料库文件完整往返
@@ -41,6 +48,9 @@
 - Ticket 02：查看、显式编辑、取消、脏表单离开确认和永久删除闭环完成；11 个专项 Electron 工作流覆盖窗口关闭、应用退出、渲染器加载失败、字段校验和写入失败原子性。
 - Ticket 02 门禁：`npm run typecheck`、`npm run test:ticket02`（11/11）、`npm test`（19/19）、`npm run build`、`git diff --check` 全部通过。
 - Ticket 02 双轴 review：首轮 Standards 2 findings、Spec 2 findings 均已处理；最终复审 Standards 0 findings、Spec 0 findings。
+- Ticket 03：稳定 ID 的单分类/多标签关系、内联暂存创建、名称唯一性、重命名和删除生命周期完成；9 个专项 Electron 工作流覆盖跨重启、写失败原子性和重叠写入。
+- Ticket 03 门禁：`npm run typecheck`、`npm run test:ticket03`（9/9）、`npm test`（28/28）、`npm run build`、`git diff --check` 全部通过。
+- Ticket 03 双轴 review：首轮 Standards 与 Spec 各 1 个高严重度并发丢更新 finding 已处理；最终复审 Standards 0 findings、Spec 0 findings。
 - 待 02–11 完成后继续记录逐票 commit、验证命令、结果和剩余平台认证边界。
 
 - [x] 读取访谈、领域建模与仓库工作流规则

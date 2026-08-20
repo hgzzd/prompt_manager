@@ -20,7 +20,8 @@ const library = new PromptLibrary(
     testMode
       ? {
           read: process.env.PROMPT_MANAGER_TEST_FAIL_READS === "1",
-          write: process.env.PROMPT_MANAGER_TEST_FAIL_WRITES === "1"
+          write: process.env.PROMPT_MANAGER_TEST_FAIL_WRITES === "1",
+          writeDelayMs: Number(process.env.PROMPT_MANAGER_TEST_WRITE_DELAY_MS) || 0
         }
       : {}
   ),
@@ -32,9 +33,9 @@ const readyManagementWindows = new WeakSet<BrowserWindow>();
 let applicationQuitRequested = false;
 let applicationQuitApproved = false;
 
-ipcMain.handle("library:list-prompts", async () => {
+ipcMain.handle("library:load", async () => {
   try {
-    return { ok: true, prompts: await library.listPrompts() } as const;
+    return { ok: true, library: await library.loadLibrary() } as const;
   } catch {
     return { ok: false, error: "读取资料库失败，请重试" } as const;
   }
@@ -81,6 +82,26 @@ ipcMain.handle("library:delete-prompt", async (_event, id: unknown) => {
     return { ok: false, error: "删除失败，请重试" } as const;
   }
 });
+ipcMain.handle(
+  "library:rename-category",
+  async (_event, id: unknown, name: unknown) =>
+    handleOrganizationRename("分类", id, name, (validId, validName) =>
+      library.renameCategory(validId, validName)
+    )
+);
+ipcMain.handle("library:delete-category", async (_event, id: unknown) =>
+  handleOrganizationDelete("分类", id, (validId) => library.deleteCategory(validId))
+);
+ipcMain.handle(
+  "library:rename-tag",
+  async (_event, id: unknown, name: unknown) =>
+    handleOrganizationRename("标签", id, name, (validId, validName) =>
+      library.renameTag(validId, validName)
+    )
+);
+ipcMain.handle("library:delete-tag", async (_event, id: unknown) =>
+  handleOrganizationDelete("标签", id, (validId) => library.deleteTag(validId))
+);
 ipcMain.on("management-window:close-response", (event, shouldClose: unknown) => {
   if (shouldClose === false) {
     applicationQuitRequested = false;
@@ -162,5 +183,58 @@ function isPromptInput(input: unknown): input is PromptInput {
     return false;
   }
   const candidate = input as Record<string, unknown>;
-  return typeof candidate.title === "string" && typeof candidate.body === "string";
+  return (
+    typeof candidate.title === "string" &&
+    typeof candidate.body === "string" &&
+    (candidate.category === null || isOrganizationChoice(candidate.category)) &&
+    Array.isArray(candidate.tags) &&
+    candidate.tags.every(isOrganizationChoice)
+  );
+}
+
+function isOrganizationChoice(input: unknown): boolean {
+  if (typeof input !== "object" || input === null) {
+    return false;
+  }
+  const choice = input as Record<string, unknown>;
+  return (
+    (choice.type === "existing" && typeof choice.id === "string") ||
+    (choice.type === "new" && typeof choice.name === "string")
+  );
+}
+
+async function handleOrganizationRename(
+  label: "分类" | "标签",
+  id: unknown,
+  name: unknown,
+  rename: (id: string, name: string) => Promise<void>
+) {
+  try {
+    if (typeof id !== "string" || typeof name !== "string") {
+      return { ok: false, error: `无法重命名${label}` } as const;
+    }
+    await rename(id, name);
+    return { ok: true } as const;
+  } catch (error) {
+    if (error instanceof PromptValidationError) {
+      return { ok: false, error: error.userMessage } as const;
+    }
+    return { ok: false, error: `重命名${label}失败，请重试` } as const;
+  }
+}
+
+async function handleOrganizationDelete(
+  label: "分类" | "标签",
+  id: unknown,
+  remove: (id: string) => Promise<void>
+) {
+  try {
+    if (typeof id !== "string") {
+      return { ok: false, error: `无法删除${label}` } as const;
+    }
+    await remove(id);
+    return { ok: true } as const;
+  } catch {
+    return { ok: false, error: `删除${label}失败，请重试` } as const;
+  }
 }
