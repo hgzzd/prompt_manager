@@ -2,12 +2,12 @@
 
 ## Ticket 01–11 实施计划（2026-08-20）
 
-- [ ] Ticket 01：保存第一条提示词并跨重启保留
-  - [ ] 建立项目级 Git 仓库与最小 TypeScript 桌面应用骨架
-  - [ ] 以运行中应用公开行为 seam 逐条执行 RED→GREEN
-  - [ ] 验证隔离真实资料库、失败原子性、重启持久化与中文界面
-  - [ ] 运行 typecheck、相关测试、全量测试和构建
-  - [ ] 对本 Ticket 运行双轴 code review，修复阻塞项并本地提交
+- [x] Ticket 01：保存第一条提示词并跨重启保留
+  - [x] 建立项目级 Git 仓库与最小 TypeScript 桌面应用骨架
+  - [x] 以运行中应用公开行为 seam 逐条执行 RED→GREEN
+  - [x] 验证隔离真实资料库、失败原子性、重启持久化与中文界面
+  - [x] 运行 typecheck、相关测试、全量测试和构建
+  - [x] 对本 Ticket 运行双轴 code review，修复阻塞项并本地提交
 - [ ] Ticket 02：完成提示词查看、编辑和删除闭环
 - [ ] Ticket 03：使用分类和标签组织提示词
 - [ ] Ticket 04：在管理窗口完成统一搜索
@@ -29,7 +29,10 @@
 
 ### Review
 
-- 待 01–11 全部完成后记录逐票 commit、验证命令、结果和剩余平台认证边界。
+- Ticket 01：Electron + TypeScript 最小桌面切片完成；8 个 Playwright 场景通过真实窗口与隔离资料库验证保存、校验、正文保真、重复、重启和读写失败原子性。
+- Ticket 01 门禁：`npm run typecheck`、`npm run test:ticket01`（8/8）、`npm test`（8/8）、`npm run build`、`git diff --check` 全部通过。
+- Ticket 01 双轴 review：Standards 1 个 hard finding 与 2 个代码气味、Spec 3 个重要问题均已处理；最终复审 Standards 0 findings、Spec 0 findings。
+- 待 02–11 完成后继续记录逐票 commit、验证命令、结果和剩余平台认证边界。
 
 - [x] 读取访谈、领域建模与仓库工作流规则
 - [x] 明确目标用户与核心使用场景：单个用户、单台设备、本地离线取用
