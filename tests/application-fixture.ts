@@ -5,7 +5,7 @@ import {
   type ElectronApplication,
   type Page
 } from "@playwright/test";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { LocalLibrary } from "../src/main/library";
@@ -22,6 +22,14 @@ type ApplicationFixture = {
   isQuickWindowVisible: (application: ElectronApplication) => Promise<boolean>;
   readClipboardText: () => Promise<string | null>;
   seedClipboardText: (text: string) => Promise<void>;
+  readExportedLibraryFile: () => Promise<string>;
+  writeImportLibraryFile: (source: string) => Promise<void>;
+  readImportSelectionCount: () => Promise<number>;
+  clearPersistedLibrary: () => Promise<void>;
+  readPersistedLibrary: () => Promise<LocalLibrary>;
+  listBackupFiles: () => Promise<string[]>;
+  listDataFiles: () => Promise<string[]>;
+  exportLibraryFile: (library: LocalLibrary) => Promise<string>;
   readPersistedPrompts: () => Promise<
     Array<{
       id: string;
@@ -54,6 +62,18 @@ export const test = base.extend<ApplicationFixture>({
           PROMPT_MANAGER_TEST_CLIPBOARD_PATH: path.join(
             dataDirectory,
             "clipboard-write.txt"
+          ),
+          PROMPT_MANAGER_TEST_EXPORT_PATH: path.join(
+            dataDirectory,
+            "exported-library.json"
+          ),
+          PROMPT_MANAGER_TEST_IMPORT_PATH: path.join(
+            dataDirectory,
+            "import-library.json"
+          ),
+          PROMPT_MANAGER_TEST_IMPORT_SELECTION_COUNT_PATH: path.join(
+            dataDirectory,
+            "import-selection-count.txt"
           ),
           ...overrides
         }
@@ -127,6 +147,79 @@ export const test = base.extend<ApplicationFixture>({
     await use(async (text) => {
       await mkdir(dataDirectory, { recursive: true });
       await writeFile(path.join(dataDirectory, "clipboard-write.txt"), text, "utf8");
+    });
+  },
+  readExportedLibraryFile: async ({ dataDirectory }, use) => {
+    await use(() =>
+      readFile(path.join(dataDirectory, "exported-library.json"), "utf8")
+    );
+  },
+  writeImportLibraryFile: async ({ dataDirectory }, use) => {
+    await use((source) =>
+      writeFile(path.join(dataDirectory, "import-library.json"), source, "utf8")
+    );
+  },
+  readImportSelectionCount: async ({ dataDirectory }, use) => {
+    await use(async () =>
+      Number(
+        await readFile(
+          path.join(dataDirectory, "import-selection-count.txt"),
+          "utf8"
+        )
+      )
+    );
+  },
+  clearPersistedLibrary: async ({ dataDirectory }, use) => {
+    await use(() =>
+      writeFile(
+        path.join(dataDirectory, "library.json"),
+        JSON.stringify({ prompts: [], categories: [], tags: [] }),
+        "utf8"
+      )
+    );
+  },
+  readPersistedLibrary: async ({ dataDirectory }, use) => {
+    await use(async () =>
+      JSON.parse(
+        await readFile(path.join(dataDirectory, "library.json"), "utf8")
+      ) as LocalLibrary
+    );
+  },
+  listBackupFiles: async ({ dataDirectory }, use) => {
+    await use(async () => {
+      try {
+        return await readdir(path.join(dataDirectory, "backups"));
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+          return [];
+        }
+        throw error;
+      }
+    });
+  },
+  listDataFiles: async ({ dataDirectory }, use) => {
+    await use(() => readdir(dataDirectory));
+  },
+  exportLibraryFile: async (
+    { launchApplication, readExportedLibraryFile, seedLibrary },
+    use
+  ) => {
+    await use(async (library) => {
+      await seedLibrary(library);
+      const application = await launchApplication();
+      const window = await application.firstWindow();
+      await window.getByRole("button", { name: "导出资料库" }).click();
+      let source = "";
+      await expect.poll(async () => {
+        try {
+          source = await readExportedLibraryFile();
+          return true;
+        } catch {
+          return false;
+        }
+      }).toBe(true);
+      await application.evaluate(({ app }) => app.exit());
+      return source;
     });
   },
   readPersistedPrompts: async ({ dataDirectory }, use) => {

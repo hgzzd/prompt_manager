@@ -4,6 +4,7 @@ import path from "node:path";
 import { JsonLibraryRepository } from "./json-library-repository";
 import {
   ClipboardWriteError,
+  LibraryNotEmptyError,
   PromptLibrary,
   PromptValidationError,
   type ClipboardWriter,
@@ -14,6 +15,16 @@ import {
   SystemClipboardWriter,
   TestFileClipboardWriter
 } from "./clipboard-writer";
+import {
+  ElectronLibraryFileAdapter,
+  TestLibraryFileAdapter,
+  type LibraryFileAdapter
+} from "./library-file-adapter";
+import {
+  InvalidLibraryFileError,
+  UnsupportedLibraryFileVersionError
+} from "./library-file-format";
+import { LibraryFileTransfer } from "./library-file-transfer";
 
 const testMode = process.env.PROMPT_MANAGER_TEST_MODE === "1";
 const dataDirectory =
@@ -51,12 +62,81 @@ let applicationQuitApproved = false;
 let managementWindow: BrowserWindow | null = null;
 let quickWindow: BrowserWindow | null = null;
 let quickRetrievalInFlight = false;
+const libraryFileAdapter: LibraryFileAdapter =
+  testMode &&
+  process.env.PROMPT_MANAGER_TEST_EXPORT_PATH &&
+  process.env.PROMPT_MANAGER_TEST_IMPORT_PATH
+    ? new TestLibraryFileAdapter(
+        process.env.PROMPT_MANAGER_TEST_EXPORT_PATH,
+        process.env.PROMPT_MANAGER_TEST_IMPORT_PATH,
+        Number(process.env.PROMPT_MANAGER_TEST_IMPORT_DELAY_MS) || 0,
+        process.env.PROMPT_MANAGER_TEST_IMPORT_SELECTION_COUNT_PATH
+      )
+    : new ElectronLibraryFileAdapter(() => managementWindow);
+const libraryFileTransfer = new LibraryFileTransfer(
+  library,
+  libraryFileAdapter,
+  randomUUID
+);
+
+ipcMain.handle("app:current-shortcut", () =>
+  process.platform === "darwin" ? "Command + Option + P" : "Ctrl + Alt + P"
+);
 
 ipcMain.handle("library:load", async () => {
   try {
     return { ok: true, library: await library.loadLibrary() } as const;
   } catch {
     return { ok: false, error: "读取资料库失败，请重试" } as const;
+  }
+});
+ipcMain.handle("library:export", async (event) => {
+  try {
+    if (!isManagementWindowSender(event.sender)) {
+      return { ok: false, error: "无法导出资料库" } as const;
+    }
+    const result = await libraryFileTransfer.exportLibrary();
+    return { ok: true, cancelled: result === "cancelled" } as const;
+  } catch {
+    return { ok: false, error: "导出资料库失败，请重试" } as const;
+  }
+});
+ipcMain.handle("library:prepare-import", async (event) => {
+  try {
+    if (!isManagementWindowSender(event.sender)) {
+      return { ok: false, error: "无法导入资料库" } as const;
+    }
+    const result = await libraryFileTransfer.prepareImport();
+    return result.kind === "cancelled"
+      ? ({ ok: true, cancelled: true } as const)
+      : ({ ok: true, cancelled: false, token: result.token } as const);
+  } catch (error) {
+    if (error instanceof UnsupportedLibraryFileVersionError) {
+      return { ok: false, error: "不支持此资料库文件版本" } as const;
+    }
+    if (error instanceof InvalidLibraryFileError) {
+      return { ok: false, error: "资料库文件无效" } as const;
+    }
+    return { ok: false, error: "读取资料库文件失败，请重试" } as const;
+  }
+});
+ipcMain.handle("library:cancel-import", (event, token: unknown) => {
+  if (isManagementWindowSender(event.sender) && typeof token === "string") {
+    libraryFileTransfer.cancelImport(token);
+  }
+});
+ipcMain.handle("library:confirm-empty-import", async (event, token: unknown) => {
+  try {
+    if (!isManagementWindowSender(event.sender) || typeof token !== "string") {
+      return { ok: false, error: "无法导入资料库" } as const;
+    }
+    await libraryFileTransfer.confirmEmptyImport(token);
+    return { ok: true } as const;
+  } catch (error) {
+    if (error instanceof LibraryNotEmptyError) {
+      return { ok: false, error: "当前资料库非空，暂不能导入" } as const;
+    }
+    return { ok: false, error: "导入资料库失败，请重试" } as const;
   }
 });
 ipcMain.handle("library:search", async (_event, query: unknown, scope: unknown) => {
@@ -281,6 +361,10 @@ function hideQuickWindow(): void {
 
 function isQuickWindowSender(sender: WebContents): boolean {
   return BrowserWindow.fromWebContents(sender) === quickWindow;
+}
+
+function isManagementWindowSender(sender: WebContents): boolean {
+  return BrowserWindow.fromWebContents(sender) === managementWindow;
 }
 
 void app.whenReady().then(() => {

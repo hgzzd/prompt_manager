@@ -103,7 +103,8 @@ textarea {
 }
 
 .discard-dialog,
-.delete-dialog {
+.delete-dialog,
+.import-dialog {
   max-width: 360px;
   border: 1px solid CanvasText;
   border-radius: 8px;

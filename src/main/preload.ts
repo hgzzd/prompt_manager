@@ -15,11 +15,30 @@ type OrganizationMutationResult = { ok: true } | { ok: false; error: string };
 type SearchResult =
   | { ok: true; results: PromptSearchResult[] }
   | { ok: false; error: string };
+type ExportLibraryResult =
+  | { ok: true; cancelled: boolean }
+  | { ok: false; error: string };
+type PrepareImportResult =
+  | { ok: true; cancelled: true }
+  | { ok: true; cancelled: false; token: string }
+  | { ok: false; error: string };
 
 contextBridge.exposeInMainWorld("promptManager", {
+  getCurrentShortcut: (): Promise<string> =>
+    ipcRenderer.invoke("app:current-shortcut"),
   loadLibrary: (): Promise<LoadLibraryResult> => ipcRenderer.invoke("library:load"),
   searchLibrary: (query: string, scope: SearchScope): Promise<SearchResult> =>
     ipcRenderer.invoke("library:search", query, scope),
+  exportLibrary: (): Promise<ExportLibraryResult> =>
+    ipcRenderer.invoke("library:export"),
+  prepareLibraryImport: (): Promise<PrepareImportResult> =>
+    ipcRenderer.invoke("library:prepare-import"),
+  cancelLibraryImport: (token: string): Promise<void> =>
+    ipcRenderer.invoke("library:cancel-import", token),
+  confirmEmptyLibraryImport: (
+    token: string
+  ): Promise<{ ok: true } | { ok: false; error: string }> =>
+    ipcRenderer.invoke("library:confirm-empty-import", token),
   createPrompt: (input: PromptInput): Promise<SavePromptResult> =>
     ipcRenderer.invoke("library:create-prompt", input),
   updatePrompt: (

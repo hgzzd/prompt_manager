@@ -5,7 +5,7 @@ test("首次启动显示简体中文管理窗口且没有演示数据", async ({
   const window = await application.firstWindow();
   await expect(window).toHaveTitle("提示词管理");
   await expect(window.getByRole("heading", { name: "提示词管理" })).toBeVisible();
-  await expect(window.getByText("还没有提示词")).toBeVisible();
+  await expect(window.getByText("还没有提示词")).toHaveCount(0);
   await expect(window.getByRole("button", { name: "添加第一条提示词" })).toBeVisible();
   await expect(window.getByText(/教程|演示|示例提示词/)).toHaveCount(0);
 });
@@ -28,7 +28,7 @@ test("显式保存提示词时整理标题并逐字符保留正文", async ({
   const prompt = window.getByRole("article", { name: "周报助手" });
   await expect(prompt.getByRole("heading", { name: "周报助手" })).toBeVisible();
   await expect(prompt.locator("pre")).toHaveText(body, { useInnerText: false });
-  await expect(window.getByText("还没有提示词")).toBeHidden();
+  await expect(window.getByText("还没有提示词")).toHaveCount(0);
 
   await expect(readPersistedPrompts()).resolves.toEqual([
     expect.objectContaining({

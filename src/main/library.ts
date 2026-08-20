@@ -33,6 +33,8 @@ export class ClipboardWriteError extends Error {
   }
 }
 
+export class LibraryNotEmptyError extends Error {}
+
 export class PromptValidationError extends Error {
   constructor(readonly userMessage: string) {
     super(userMessage);
@@ -63,6 +65,24 @@ export class PromptLibrary {
 
   async loadLibrary(): Promise<LocalLibrary> {
     return this.repository.load();
+  }
+
+  async snapshotLibrary(): Promise<LocalLibrary> {
+    return this.enqueueMutation(() => this.repository.load());
+  }
+
+  async importIntoEmptyLibrary(candidate: LocalLibrary): Promise<void> {
+    return this.enqueueMutation(async () => {
+      const current = await this.repository.load();
+      if (
+        current.prompts.length > 0 ||
+        current.categories.length > 0 ||
+        current.tags.length > 0
+      ) {
+        throw new LibraryNotEmptyError();
+      }
+      await this.repository.replace(candidate);
+    });
   }
 
   async createPrompt(input: PromptInput): Promise<Prompt> {

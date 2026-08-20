@@ -173,13 +173,19 @@ test("删除提示词需要确认且确认后永久生效", async ({ launchAppli
   await firstWindow.getByRole("button", { name: "删除提示词" }).click();
   await confirmation.getByRole("button", { name: "永久删除" }).click();
   await expect(firstWindow.getByRole("article", { name: "待删除" })).toHaveCount(0);
-  await expect(firstWindow.getByText("还没有提示词")).toBeVisible();
+  await expect(firstWindow.getByText("还没有提示词")).toHaveCount(0);
+  await expect(
+    firstWindow.getByRole("button", { name: "添加第一条提示词" })
+  ).toBeVisible();
   await firstRun.close();
 
   const secondRun = await launchApplication();
   const secondWindow = await secondRun.firstWindow();
   await expect(secondWindow.getByRole("article", { name: "待删除" })).toHaveCount(0);
-  await expect(secondWindow.getByText("还没有提示词")).toBeVisible();
+  await expect(secondWindow.getByText("还没有提示词")).toHaveCount(0);
+  await expect(
+    secondWindow.getByRole("button", { name: "添加第一条提示词" })
+  ).toBeVisible();
   await expect(secondWindow.getByText(/回收站|撤销|版本历史/)).toHaveCount(0);
 });
 

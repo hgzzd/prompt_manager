@@ -11,10 +11,14 @@
       <h1>提示词管理</h1>
       <p class="error" role="alert" hidden></p>
       <section class="empty-state" aria-label="空资料库" hidden>
-        <p>还没有提示词</p>
         <button type="button" data-action="add-first">添加第一条提示词</button>
+        <button type="button" data-action="import-empty">导入资料库</button>
+        <p class="current-shortcut"></p>
       </section>
       <button type="button" data-action="add" hidden>添加提示词</button>
+      <section class="library-actions" aria-label="资料库操作" hidden>
+        <button type="button" data-action="export">导出资料库</button>
+      </section>
       <section class="search-controls" aria-label="搜索提示词" hidden>
         <label>
           搜索提示词
@@ -93,6 +97,14 @@
         <div class="form-actions">
           <button type="button" data-action="cancel-delete">取消删除</button>
           <button type="button" data-action="confirm-delete">永久删除</button>
+        </div>
+      </dialog>
+      <dialog class="import-dialog" role="alertdialog" aria-labelledby="import-title">
+        <h2 id="import-title">替换整个资料库？</h2>
+        <p>导入将替换当前全部资料，是否继续？</p>
+        <div class="form-actions">
+          <button type="button" data-action="cancel-import">取消</button>
+          <button type="button" data-action="confirm-import">确认导入</button>
         </div>
       </dialog>
     </main>

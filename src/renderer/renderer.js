@@ -12,6 +12,12 @@ const searchControls = document.querySelector(".search-controls");
 const searchInput = document.querySelector(".search-input");
 const searchScopes = document.querySelector(".search-scopes");
 const noSearchResults = document.querySelector(".no-search-results");
+const currentShortcut = document.querySelector(".current-shortcut");
+const libraryActions = document.querySelector(".library-actions");
+const importDialog = document.querySelector(".import-dialog");
+const importEmptyButton = document.querySelector("[data-action='import-empty']");
+let pendingImportToken = null;
+let importSelectionInFlight = false;
 let prompts = [];
 let categories = [];
 let tags = [];
@@ -26,9 +32,12 @@ let searchRevision = 0;
 
 function showPrompts(results) {
   promptList.replaceChildren();
-  emptyState.hidden = prompts.length !== 0;
-  addButton.hidden = prompts.length === 0;
+  const empty = libraryIsEmpty();
+  emptyState.hidden = !empty;
+  addButton.hidden = empty;
+  libraryActions.hidden = empty;
   searchControls.hidden = prompts.length === 0;
+  organizationManager.hidden = empty;
   noSearchResults.hidden =
     prompts.length === 0 || results.length !== 0 || searchInput.value.trim().length === 0;
 
@@ -67,6 +76,10 @@ function showPrompts(results) {
     });
     promptList.append(article);
   }
+}
+
+function libraryIsEmpty() {
+  return prompts.length === 0 && categories.length === 0 && tags.length === 0;
 }
 
 function appendHighlightedText(container, segments) {
@@ -249,7 +262,10 @@ function closeForm() {
   stagedCategories = [];
   stagedTags = [];
   promptForm.hidden = true;
-  organizationManager.hidden = false;
+  const empty = libraryIsEmpty();
+  emptyState.hidden = !empty;
+  addButton.hidden = empty;
+  organizationManager.hidden = empty;
   deleteButton.hidden = true;
 }
 
@@ -302,7 +318,51 @@ function attemptLeave(action, stay = () => {}) {
 }
 
 document.querySelector("[data-action='add-first']").addEventListener("click", showAddForm);
+importEmptyButton.addEventListener("click", async () => {
+  if (importSelectionInFlight) return;
+  importSelectionInFlight = true;
+  importEmptyButton.disabled = true;
+  try {
+    errorMessage.hidden = true;
+    const result = await window.promptManager.prepareLibraryImport();
+    if (!result.ok) {
+      showError(result.error);
+      return;
+    }
+    if (result.cancelled) return;
+    pendingImportToken = result.token;
+    importDialog.showModal();
+  } finally {
+    importSelectionInFlight = false;
+    importEmptyButton.disabled = false;
+  }
+});
+document.querySelector("[data-action='cancel-import']").addEventListener("click", () => {
+  if (pendingImportToken) {
+    void window.promptManager.cancelLibraryImport(pendingImportToken);
+  }
+  pendingImportToken = null;
+  importDialog.close();
+});
+document.querySelector("[data-action='confirm-import']").addEventListener("click", async () => {
+  if (!pendingImportToken) return;
+  errorMessage.hidden = true;
+  const token = pendingImportToken;
+  pendingImportToken = null;
+  const result = await window.promptManager.confirmEmptyLibraryImport(token);
+  importDialog.close();
+  if (!result.ok) {
+    showError(result.error);
+    return;
+  }
+  await refreshLibrary();
+});
 addButton.addEventListener("click", showAddForm);
+document.querySelector("[data-action='export']").addEventListener("click", async () => {
+  errorMessage.hidden = true;
+  const result = await window.promptManager.exportLibrary();
+  if (!result.ok) showError(result.error);
+});
 document.querySelector("[data-action='create-category']").addEventListener("click", () => {
   stageOrganization("category");
 });
@@ -379,4 +439,7 @@ promptForm.addEventListener("submit", async (event) => {
 searchInput.addEventListener("input", () => void runSearch());
 searchScopes.addEventListener("change", () => void runSearch());
 
+void window.promptManager.getCurrentShortcut().then((shortcut) => {
+  currentShortcut.textContent = `当前全局快捷键：${shortcut}`;
+});
 void refreshLibrary();
