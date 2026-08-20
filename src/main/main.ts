@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, type WebContents } from "electron";
 import path from "node:path";
 import { JsonLibraryRepository } from "./json-library-repository";
 import {
+  ClipboardWriteError,
   PromptLibrary,
   PromptValidationError,
+  type ClipboardWriter,
   type PromptInput
 } from "./library";
 import { searchLibrary, searchScopes, type SearchScope } from "./search";
+import {
+  SystemClipboardWriter,
+  TestFileClipboardWriter
+} from "./clipboard-writer";
 
 const testMode = process.env.PROMPT_MANAGER_TEST_MODE === "1";
 const dataDirectory =
@@ -15,24 +21,36 @@ const dataDirectory =
     ? process.env.PROMPT_MANAGER_DATA_DIR
     : app.getPath("userData");
 const fixedNow = testMode ? process.env.PROMPT_MANAGER_TEST_NOW : undefined;
+const clipboardWriter: ClipboardWriter =
+  testMode && process.env.PROMPT_MANAGER_TEST_CLIPBOARD_PATH
+    ? new TestFileClipboardWriter(
+        process.env.PROMPT_MANAGER_TEST_CLIPBOARD_PATH,
+        process.env.PROMPT_MANAGER_TEST_FAIL_CLIPBOARD_WRITES === "1"
+      )
+    : new SystemClipboardWriter();
 const library = new PromptLibrary(
   new JsonLibraryRepository(
     dataDirectory,
     testMode
       ? {
           read: process.env.PROMPT_MANAGER_TEST_FAIL_READS === "1",
+          readDelayMs: Number(process.env.PROMPT_MANAGER_TEST_READ_DELAY_MS) || 0,
           write: process.env.PROMPT_MANAGER_TEST_FAIL_WRITES === "1",
           writeDelayMs: Number(process.env.PROMPT_MANAGER_TEST_WRITE_DELAY_MS) || 0
         }
       : {}
   ),
   fixedNow ? () => new Date(fixedNow) : () => new Date(),
-  randomUUID
+  randomUUID,
+  clipboardWriter
 );
 const approvedWindowCloses = new WeakSet<BrowserWindow>();
 const readyManagementWindows = new WeakSet<BrowserWindow>();
 let applicationQuitRequested = false;
 let applicationQuitApproved = false;
+let managementWindow: BrowserWindow | null = null;
+let quickWindow: BrowserWindow | null = null;
+let quickRetrievalInFlight = false;
 
 ipcMain.handle("library:load", async () => {
   try {
@@ -96,6 +114,35 @@ ipcMain.handle("library:delete-prompt", async (_event, id: unknown) => {
     return { ok: false, error: "删除失败，请重试" } as const;
   }
 });
+ipcMain.handle("quick-window:retrieve", async (event, id: unknown) => {
+  try {
+    if (!isQuickWindowSender(event.sender) || typeof id !== "string") {
+      return { ok: false, error: "无法取用提示词" } as const;
+    }
+    quickRetrievalInFlight = true;
+    await library.retrievePrompt(id);
+    quickRetrievalInFlight = false;
+    hideQuickWindow();
+    return { ok: true } as const;
+  } catch (error) {
+    quickRetrievalInFlight = false;
+    if (error instanceof ClipboardWriteError) {
+      return { ok: false, error: "写入剪贴板失败，请重试" } as const;
+    }
+    return { ok: false, error: "取用失败，请重试" } as const;
+  }
+});
+ipcMain.handle("quick-window:hide", (event) => {
+  if (isQuickWindowSender(event.sender)) {
+    hideQuickWindow();
+  }
+});
+ipcMain.handle("quick-window:open-management", (event) => {
+  if (isQuickWindowSender(event.sender)) {
+    hideQuickWindow();
+    showManagementWindow();
+  }
+});
 ipcMain.handle(
   "library:rename-category",
   async (_event, id: unknown, name: unknown) =>
@@ -142,7 +189,12 @@ ipcMain.on("management-window:ready", (event) => {
   }
 });
 
-function openManagementWindow(): BrowserWindow {
+function showManagementWindow(): BrowserWindow {
+  if (managementWindow && !managementWindow.isDestroyed()) {
+    managementWindow.show();
+    managementWindow.focus();
+    return managementWindow;
+  }
   const window = new BrowserWindow({
     width: 900,
     height: 640,
@@ -170,12 +222,77 @@ function openManagementWindow(): BrowserWindow {
     event.preventDefault();
     window.webContents.send("management-window:close-requested");
   });
+  window.on("closed", () => {
+    managementWindow = null;
+  });
+  managementWindow = window;
   return window;
 }
 
+function showQuickWindow(): void {
+  if (quickWindow && !quickWindow.isDestroyed()) {
+    quickWindow.show();
+    quickWindow.focus();
+    quickWindow.webContents.send("quick-window:shown");
+    return;
+  }
+
+  quickWindow = new BrowserWindow({
+    width: 680,
+    height: 520,
+    title: "快捷取用",
+    show: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      preload: path.join(__dirname, "quick-preload.js")
+    }
+  });
+  quickWindow.on("close", (event) => {
+    if (applicationQuitApproved) {
+      return;
+    }
+    event.preventDefault();
+    hideQuickWindow();
+  });
+  quickWindow.on("closed", () => {
+    quickWindow = null;
+  });
+  quickWindow.on("blur", () => {
+    if (!quickRetrievalInFlight) {
+      hideQuickWindow();
+    }
+  });
+  quickWindow.once("ready-to-show", () => {
+    quickWindow?.show();
+    quickWindow?.focus();
+    quickWindow?.webContents.send("quick-window:shown");
+  });
+  void quickWindow.loadFile(path.join(__dirname, "../renderer/quick.html"));
+}
+
+function hideQuickWindow(): void {
+  if (!quickWindow || quickWindow.isDestroyed()) {
+    return;
+  }
+  quickWindow.webContents.send("quick-window:reset-query");
+  quickWindow.hide();
+}
+
+function isQuickWindowSender(sender: WebContents): boolean {
+  return BrowserWindow.fromWebContents(sender) === quickWindow;
+}
+
 void app.whenReady().then(() => {
-  openManagementWindow();
+  showManagementWindow();
 });
+
+if (testMode) {
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-open-quick-window",
+    showQuickWindow
+  );
+}
 
 app.on("before-quit", (event) => {
   if (applicationQuitApproved) {
@@ -185,6 +302,7 @@ app.on("before-quit", (event) => {
     readyManagementWindows.has(window)
   );
   if (!readyWindow) {
+    applicationQuitApproved = true;
     return;
   }
   event.preventDefault();

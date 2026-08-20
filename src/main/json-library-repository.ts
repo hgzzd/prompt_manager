@@ -12,6 +12,7 @@ export class JsonLibraryRepository implements LibraryRepository {
     private readonly dataDirectory: string,
     private readonly controls: {
       read?: boolean;
+      readDelayMs?: number;
       write?: boolean;
       writeDelayMs?: number;
     } = {}
@@ -20,6 +21,9 @@ export class JsonLibraryRepository implements LibraryRepository {
   }
 
   async load(): Promise<LocalLibrary> {
+    if (this.controls.readDelayMs) {
+      await new Promise((resolve) => setTimeout(resolve, this.controls.readDelayMs));
+    }
     if (this.controls.read) {
       throw new Error("simulated persistence failure");
     }

@@ -22,6 +22,17 @@ export interface LibraryRepository {
   replace(library: LocalLibrary): Promise<void>;
 }
 
+export interface ClipboardWriter {
+  writeText(text: string): Promise<void>;
+}
+
+export class ClipboardWriteError extends Error {
+  constructor() {
+    super("clipboard write failed");
+    this.name = "ClipboardWriteError";
+  }
+}
+
 export class PromptValidationError extends Error {
   constructor(readonly userMessage: string) {
     super(userMessage);
@@ -46,7 +57,8 @@ export class PromptLibrary {
   constructor(
     private readonly repository: LibraryRepository,
     private readonly now: () => Date,
-    private readonly createId: () => string
+    private readonly createId: () => string,
+    private readonly clipboardWriter: ClipboardWriter
   ) {}
 
   async loadLibrary(): Promise<LocalLibrary> {
@@ -118,6 +130,27 @@ export class PromptLibrary {
         throw new Error("prompt not found");
       }
       await this.repository.replace({ ...library, prompts });
+    });
+  }
+
+  async retrievePrompt(id: string): Promise<Prompt> {
+    return this.enqueueMutation(async () => {
+      const localLibrary = await this.repository.load();
+      const promptIndex = localLibrary.prompts.findIndex((prompt) => prompt.id === id);
+      const currentPrompt = localLibrary.prompts[promptIndex];
+      if (!currentPrompt) {
+        throw new Error("prompt not found");
+      }
+      try {
+        await this.clipboardWriter.writeText(currentPrompt.body);
+      } catch {
+        throw new ClipboardWriteError();
+      }
+      const prompt = { ...currentPrompt, lastUsedAt: this.now().toISOString() };
+      const prompts = [...localLibrary.prompts];
+      prompts[promptIndex] = prompt;
+      await this.repository.replace({ ...localLibrary, prompts });
+      return prompt;
     });
   }
 

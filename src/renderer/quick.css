@@ -1,0 +1,53 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  padding: 24px;
+}
+
+input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+  font: inherit;
+}
+
+.search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-block: 0.75rem;
+}
+
+.search-scopes label {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.search-scopes input {
+  width: auto;
+}
+
+.prompt-card {
+  padding: 12px 0;
+  border-bottom: 1px solid CanvasText;
+}
+
+.prompt-card pre {
+  white-space: pre-wrap;
+}
+
+.error {
+  color: #b42318;
+}
+
+[hidden] {
+  display: none;
+}

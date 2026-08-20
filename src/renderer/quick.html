@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>快捷取用</title>
+    <link rel="stylesheet" href="quick.css" />
+  </head>
+  <body>
+    <main>
+      <h1>快捷取用</h1>
+      <p class="error" role="alert" hidden></p>
+      <label>
+        搜索提示词
+        <input class="search-input" type="search" autofocus />
+      </label>
+      <fieldset class="search-scopes" role="radiogroup" aria-label="搜索范围">
+        <legend>搜索范围</legend>
+        <label><input type="radio" name="searchScope" value="all" checked />全部</label>
+        <label><input type="radio" name="searchScope" value="tags" />仅标签</label>
+        <label><input type="radio" name="searchScope" value="categories" />仅分类</label>
+        <label><input type="radio" name="searchScope" value="content" />仅提示词内容</label>
+      </fieldset>
+      <p class="no-search-results" hidden>没有匹配的提示词</p>
+      <section class="prompt-list" aria-label="提示词列表"></section>
+      <button type="button" data-action="open-management">打开管理窗口</button>
+    </main>
+    <script src="quick.js"></script>
+  </body>
+</html>
