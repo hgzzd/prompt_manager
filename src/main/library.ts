@@ -33,7 +33,12 @@ export class ClipboardWriteError extends Error {
   }
 }
 
-export class LibraryNotEmptyError extends Error {}
+export class LibraryBackupError extends Error {
+  constructor() {
+    super("library backup failed");
+    this.name = "LibraryBackupError";
+  }
+}
 
 export class PromptValidationError extends Error {
   constructor(readonly userMessage: string) {
@@ -71,17 +76,26 @@ export class PromptLibrary {
     return this.enqueueMutation(() => this.repository.load());
   }
 
-  async importIntoEmptyLibrary(candidate: LocalLibrary): Promise<void> {
+  async replaceLibrary<Backup>(
+    candidate: LocalLibrary,
+    createBackup: (current: LocalLibrary) => Promise<Backup>
+  ): Promise<Backup | null> {
     return this.enqueueMutation(async () => {
       const current = await this.repository.load();
-      if (
-        current.prompts.length > 0 ||
-        current.categories.length > 0 ||
-        current.tags.length > 0
-      ) {
-        throw new LibraryNotEmptyError();
+      const empty =
+        current.prompts.length === 0 &&
+        current.categories.length === 0 &&
+        current.tags.length === 0;
+      let backup: Backup | null = null;
+      if (!empty) {
+        try {
+          backup = await createBackup(current);
+        } catch {
+          throw new LibraryBackupError();
+        }
       }
       await this.repository.replace(candidate);
+      return backup;
     });
   }
 

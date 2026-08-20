@@ -4,7 +4,7 @@ import path from "node:path";
 import { JsonLibraryRepository } from "./json-library-repository";
 import {
   ClipboardWriteError,
-  LibraryNotEmptyError,
+  LibraryBackupError,
   PromptLibrary,
   PromptValidationError,
   type ClipboardWriter,
@@ -25,6 +25,11 @@ import {
   UnsupportedLibraryFileVersionError
 } from "./library-file-format";
 import { LibraryFileTransfer } from "./library-file-transfer";
+import {
+  ElectronLibraryBackupAdapter,
+  TestLibraryBackupAdapter,
+  type LibraryBackupAdapter
+} from "./library-backup-adapter";
 
 const testMode = process.env.PROMPT_MANAGER_TEST_MODE === "1";
 const dataDirectory =
@@ -73,9 +78,27 @@ const libraryFileAdapter: LibraryFileAdapter =
         process.env.PROMPT_MANAGER_TEST_IMPORT_SELECTION_COUNT_PATH
       )
     : new ElectronLibraryFileAdapter(() => managementWindow);
+const backupAdapter: LibraryBackupAdapter = testMode
+  ? new TestLibraryBackupAdapter(
+      dataDirectory,
+      fixedNow ? () => new Date(fixedNow) : () => new Date(),
+      randomUUID,
+      {
+        failCreate: process.env.PROMPT_MANAGER_TEST_FAIL_BACKUPS === "1",
+        failAfterCreate:
+          process.env.PROMPT_MANAGER_TEST_FAIL_AFTER_BACKUP === "1",
+        createDelayMs:
+          Number(process.env.PROMPT_MANAGER_TEST_BACKUP_DELAY_MS) || 0,
+        createStartedPath:
+          process.env.PROMPT_MANAGER_TEST_BACKUP_STARTED_PATH,
+        openedFolderPath: process.env.PROMPT_MANAGER_TEST_OPENED_BACKUP_FOLDER_PATH
+      }
+    )
+  : new ElectronLibraryBackupAdapter(dataDirectory, () => new Date(), randomUUID);
 const libraryFileTransfer = new LibraryFileTransfer(
   library,
   libraryFileAdapter,
+  backupAdapter,
   randomUUID
 );
 
@@ -125,18 +148,33 @@ ipcMain.handle("library:cancel-import", (event, token: unknown) => {
     libraryFileTransfer.cancelImport(token);
   }
 });
-ipcMain.handle("library:confirm-empty-import", async (event, token: unknown) => {
+ipcMain.handle("library:confirm-import", async (event, token: unknown) => {
   try {
     if (!isManagementWindowSender(event.sender) || typeof token !== "string") {
       return { ok: false, error: "无法导入资料库" } as const;
     }
-    await libraryFileTransfer.confirmEmptyImport(token);
-    return { ok: true } as const;
+    const backup = await libraryFileTransfer.confirmImport(token);
+    return {
+      ok: true,
+      backupPath: backup?.backupPath ?? null,
+      backupToken: backup?.backupToken ?? null
+    } as const;
   } catch (error) {
-    if (error instanceof LibraryNotEmptyError) {
-      return { ok: false, error: "当前资料库非空，暂不能导入" } as const;
+    if (error instanceof LibraryBackupError) {
+      return { ok: false, error: "创建导入备份失败，资料库未更改" } as const;
     }
-    return { ok: false, error: "导入资料库失败，请重试" } as const;
+    return { ok: false, error: "导入资料库失败，原资料库未更改" } as const;
+  }
+});
+ipcMain.handle("library:open-backup-folder", async (event, token: unknown) => {
+  try {
+    if (!isManagementWindowSender(event.sender) || typeof token !== "string") {
+      return { ok: false, error: "无法打开备份文件夹" } as const;
+    }
+    await libraryFileTransfer.openBackupFolder(token);
+    return { ok: true } as const;
+  } catch {
+    return { ok: false, error: "无法打开备份文件夹" } as const;
   }
 });
 ipcMain.handle("library:search", async (_event, query: unknown, scope: unknown) => {

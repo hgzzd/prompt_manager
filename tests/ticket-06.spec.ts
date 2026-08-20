@@ -238,7 +238,7 @@ test("确认后将导出的完整资料库无损导入空库且不创建备份",
     normalizeLibrary(sourceLibrary)
   );
   expect(await listBackupFiles()).toEqual([]);
-  await expect(window.getByText(/备份路径|打开备份文件夹/)).toHaveCount(0);
+  await expect(window.getByRole("region", { name: "导入结果" })).toBeHidden();
 });
 
 function normalizeLibrary(library: {
@@ -415,7 +415,9 @@ test("空库导入提交失败时原子保留空库且不创建备份", async ({
     .getByRole("button", { name: "确认导入" })
     .click();
 
-  await expect(window.getByRole("alert")).toHaveText("导入资料库失败，请重试");
+  await expect(window.getByRole("alert")).toHaveText(
+    "导入资料库失败，原资料库未更改"
+  );
   await expect(window.getByRole("button")).toHaveText([
     "添加第一条提示词",
     "导入资料库"
@@ -423,7 +425,7 @@ test("空库导入提交失败时原子保留空库且不创建备份", async ({
   expect(await readPersistedLibrary()).toEqual(emptyLibrary());
   expect(await listBackupFiles()).toEqual([]);
   expect((await listDataFiles()).filter((name) => name.startsWith(".library-"))).toEqual([]);
-  await expect(window.getByText(/备份路径|打开备份文件夹/)).toHaveCount(0);
+  await expect(window.getByRole("region", { name: "导入结果" })).toBeHidden();
 });
 
 test("只有组织数据也不是首次空状态并且可以整库导出", async ({
@@ -441,53 +443,7 @@ test("只有组织数据也不是首次空状态并且可以整库导出", async
   await expect(window.getByRole("region", { name: "空资料库" })).toBeHidden();
   await expect(window.getByRole("region", { name: "分类与标签管理" })).toBeVisible();
   await expect(window.getByRole("button", { name: "导出资料库" })).toBeVisible();
-  await expect(window.getByRole("button", { name: "导入资料库" })).toHaveCount(0);
-});
-
-test("确认导入时重新检查空库并拒绝覆盖确认期间的新记录", async ({
-  clearPersistedLibrary,
-  exportLibraryFile,
-  launchApplication,
-  readPersistedLibrary,
-  writeImportLibraryFile
-}) => {
-  const source = await exportLibraryFile(singlePromptLibrary());
-  await clearPersistedLibrary();
-  await writeImportLibraryFile(source);
-  const application = await launchApplication();
-  const window = await application.firstWindow();
-  await window.getByRole("button", { name: "导入资料库" }).click();
-  const dialog = window.getByRole("alertdialog", { name: "替换整个资料库？" });
-  await expect(dialog).toBeVisible();
-
-  const creation = await window.evaluate(() =>
-    (window as unknown as {
-      promptManager: {
-        createPrompt(input: {
-          title: string;
-          body: string;
-          category: null;
-          tags: unknown[];
-        }): Promise<{ ok: boolean }>;
-      };
-    }).promptManager.createPrompt({
-      title: "确认期间新建",
-      body: "不能被导入覆盖",
-      category: null,
-      tags: []
-    })
-  );
-  expect(creation.ok).toBe(true);
-  await dialog.getByRole("button", { name: "确认导入" }).click();
-
-  await expect(window.getByRole("alert")).toHaveText("当前资料库非空，暂不能导入");
-  expect(await readPersistedLibrary()).toEqual(
-    expect.objectContaining({
-      prompts: [expect.objectContaining({ title: "确认期间新建" })],
-      categories: [],
-      tags: []
-    })
-  );
+  await expect(window.getByRole("button", { name: "导入资料库" })).toBeVisible();
 });
 
 test("重复稳定身份在确认前被拒绝且空库不变", async ({

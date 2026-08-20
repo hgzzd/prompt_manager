@@ -28,6 +28,9 @@ type ApplicationFixture = {
   clearPersistedLibrary: () => Promise<void>;
   readPersistedLibrary: () => Promise<LocalLibrary>;
   listBackupFiles: () => Promise<string[]>;
+  readBackupLibraryFile: (name: string) => Promise<string>;
+  readOpenedBackupFolder: () => Promise<string>;
+  backupHasStarted: () => Promise<boolean>;
   listDataFiles: () => Promise<string[]>;
   exportLibraryFile: (library: LocalLibrary) => Promise<string>;
   readPersistedPrompts: () => Promise<
@@ -74,6 +77,14 @@ export const test = base.extend<ApplicationFixture>({
           PROMPT_MANAGER_TEST_IMPORT_SELECTION_COUNT_PATH: path.join(
             dataDirectory,
             "import-selection-count.txt"
+          ),
+          PROMPT_MANAGER_TEST_OPENED_BACKUP_FOLDER_PATH: path.join(
+            dataDirectory,
+            "opened-backup-folder.txt"
+          ),
+          PROMPT_MANAGER_TEST_BACKUP_STARTED_PATH: path.join(
+            dataDirectory,
+            "backup-started.txt"
           ),
           ...overrides
         }
@@ -192,6 +203,30 @@ export const test = base.extend<ApplicationFixture>({
       } catch (error) {
         if (error instanceof Error && "code" in error && error.code === "ENOENT") {
           return [];
+        }
+        throw error;
+      }
+    });
+  },
+  readBackupLibraryFile: async ({ dataDirectory }, use) => {
+    await use((name) =>
+      readFile(path.join(dataDirectory, "backups", name), "utf8")
+    );
+  },
+  readOpenedBackupFolder: async ({ dataDirectory }, use) => {
+    await use(() =>
+      readFile(path.join(dataDirectory, "opened-backup-folder.txt"), "utf8")
+    );
+  },
+  backupHasStarted: async ({ dataDirectory }, use) => {
+    await use(async () => {
+      try {
+        return (
+          await readFile(path.join(dataDirectory, "backup-started.txt"), "utf8")
+        ) === "started";
+      } catch (error) {
+        if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+          return false;
         }
         throw error;
       }

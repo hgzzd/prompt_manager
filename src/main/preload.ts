@@ -35,10 +35,17 @@ contextBridge.exposeInMainWorld("promptManager", {
     ipcRenderer.invoke("library:prepare-import"),
   cancelLibraryImport: (token: string): Promise<void> =>
     ipcRenderer.invoke("library:cancel-import", token),
-  confirmEmptyLibraryImport: (
+  confirmLibraryImport: (
+    token: string
+  ): Promise<
+    | { ok: true; backupPath: string | null; backupToken: string | null }
+    | { ok: false; error: string }
+  > =>
+    ipcRenderer.invoke("library:confirm-import", token),
+  openBackupFolder: (
     token: string
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
-    ipcRenderer.invoke("library:confirm-empty-import", token),
+    ipcRenderer.invoke("library:open-backup-folder", token),
   createPrompt: (input: PromptInput): Promise<SavePromptResult> =>
     ipcRenderer.invoke("library:create-prompt", input),
   updatePrompt: (

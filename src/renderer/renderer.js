@@ -16,7 +16,11 @@ const currentShortcut = document.querySelector(".current-shortcut");
 const libraryActions = document.querySelector(".library-actions");
 const importDialog = document.querySelector(".import-dialog");
 const importEmptyButton = document.querySelector("[data-action='import-empty']");
+const importNonemptyButton = document.querySelector("[data-action='import-nonempty']");
+const importSuccess = document.querySelector(".import-success");
+const backupPath = document.querySelector(".backup-path");
 let pendingImportToken = null;
+let latestBackupToken = null;
 let importSelectionInFlight = false;
 let prompts = [];
 let categories = [];
@@ -318,12 +322,15 @@ function attemptLeave(action, stay = () => {}) {
 }
 
 document.querySelector("[data-action='add-first']").addEventListener("click", showAddForm);
-importEmptyButton.addEventListener("click", async () => {
+async function prepareImport() {
   if (importSelectionInFlight) return;
   importSelectionInFlight = true;
   importEmptyButton.disabled = true;
+  importNonemptyButton.disabled = true;
   try {
     errorMessage.hidden = true;
+    importSuccess.hidden = true;
+    latestBackupToken = null;
     const result = await window.promptManager.prepareLibraryImport();
     if (!result.ok) {
       showError(result.error);
@@ -335,8 +342,17 @@ importEmptyButton.addEventListener("click", async () => {
   } finally {
     importSelectionInFlight = false;
     importEmptyButton.disabled = false;
+    importNonemptyButton.disabled = false;
   }
-});
+}
+
+function startImport() {
+  if (!promptForm.hidden) closeForm();
+  void prepareImport();
+}
+
+importEmptyButton.addEventListener("click", () => attemptLeave(startImport));
+importNonemptyButton.addEventListener("click", () => attemptLeave(startImport));
 document.querySelector("[data-action='cancel-import']").addEventListener("click", () => {
   if (pendingImportToken) {
     void window.promptManager.cancelLibraryImport(pendingImportToken);
@@ -349,13 +365,24 @@ document.querySelector("[data-action='confirm-import']").addEventListener("click
   errorMessage.hidden = true;
   const token = pendingImportToken;
   pendingImportToken = null;
-  const result = await window.promptManager.confirmEmptyLibraryImport(token);
+  const result = await window.promptManager.confirmLibraryImport(token);
   importDialog.close();
   if (!result.ok) {
     showError(result.error);
     return;
   }
   await refreshLibrary();
+  if (result.backupPath) {
+    backupPath.textContent = `备份路径：${result.backupPath}`;
+    latestBackupToken = result.backupToken;
+    importSuccess.hidden = false;
+  }
+});
+document.querySelector("[data-action='open-backup-folder']").addEventListener("click", async () => {
+  if (!latestBackupToken) return;
+  errorMessage.hidden = true;
+  const result = await window.promptManager.openBackupFolder(latestBackupToken);
+  if (!result.ok) showError(result.error);
 });
 addButton.addEventListener("click", showAddForm);
 document.querySelector("[data-action='export']").addEventListener("click", async () => {
