@@ -24,8 +24,8 @@ type PrepareImportResult =
   | { ok: false; error: string };
 
 contextBridge.exposeInMainWorld("promptManager", {
-  getCurrentShortcut: (): Promise<string> =>
-    ipcRenderer.invoke("app:current-shortcut"),
+  getShortcutStatus: (): Promise<{ label: string; error: string | null }> =>
+    ipcRenderer.invoke("app:shortcut-status"),
   loadLibrary: (): Promise<LoadLibraryResult> => ipcRenderer.invoke("library:load"),
   searchLibrary: (query: string, scope: SearchScope): Promise<SearchResult> =>
     ipcRenderer.invoke("library:search", query, scope),

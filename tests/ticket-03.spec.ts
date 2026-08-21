@@ -132,6 +132,7 @@ test("重命名分类和标签会同步反映到所有既有关联", async ({
   const category = firstWindow.getByRole("group", { name: "分类 工作" });
   await category.getByRole("textbox").fill("  项目  ");
   await category.getByRole("button", { name: "重命名" }).click();
+  await expect(firstWindow.getByRole("group", { name: "分类 项目" })).toBeVisible();
   const tag = firstWindow.getByRole("group", { name: "标签 待办" });
   await tag.getByRole("textbox").fill("重要");
   await tag.getByRole("button", { name: "重命名" }).click();

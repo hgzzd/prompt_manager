@@ -189,6 +189,7 @@ test("剪贴板写入失败时保留窗口状态且不更新时间或覆盖旧�
 });
 
 test("Esc、失焦与标题栏关闭不取用且重开后清空查询并保留范围", async ({
+  blurQuickWindow,
   isQuickWindowVisible,
   launchApplication,
   openQuickWindow,
@@ -217,11 +218,7 @@ test("Esc、失焦与标题栏关闭不取用且重开后清空查询并保留�
     quickWindow.getByRole("radio", { name: "仅提示词内容" })
   ).toBeChecked();
   await quickWindow.getByRole("searchbox", { name: "搜索提示词" }).fill("再次关闭");
-  await application.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()
-      .find((window) => window.getTitle() === "快捷取用")
-      ?.blur();
-  });
+  await blurQuickWindow(application);
   await expect.poll(() => isQuickWindowVisible(application)).toBe(false);
 
   quickWindow = await openQuickWindow(application);
@@ -249,6 +246,8 @@ test("Esc、失焦与标题栏关闭不取用且重开后清空查询并保留�
 });
 
 test("快捷窗口打开管理窗口不会取用或修改资料", async ({
+  hideManagementWindow,
+  isManagementWindowVisible,
   isQuickWindowVisible,
   launchApplication,
   openQuickWindow,
@@ -264,21 +263,11 @@ test("快捷窗口打开管理窗口不会取用或修改资料", async ({
     prompts: [prompt("manage", "保持原记录", "保持原正文")]
   });
   const application = await launchApplication();
-  await application.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()
-      .find((window) => window.getTitle() === "提示词管理")
-      ?.hide();
-  });
+  await hideManagementWindow(application);
   const quickWindow = await openQuickWindow(application);
   await quickWindow.getByRole("button", { name: "打开管理窗口" }).click();
 
-  await expect.poll(() =>
-    application.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows().some(
-        (window) => window.getTitle() === "提示词管理" && window.isVisible()
-      )
-    )
-  ).toBe(true);
+  await expect.poll(() => isManagementWindowVisible(application)).toBe(true);
   await expect.poll(() => isQuickWindowVisible(application)).toBe(false);
   expect(await readClipboardText()).toBe("打开管理哨兵");
   expect(await readPersistedPrompts()).toEqual([

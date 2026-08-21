@@ -30,8 +30,16 @@ import {
   TestLibraryBackupAdapter,
   type LibraryBackupAdapter
 } from "./library-backup-adapter";
+import { QuickWindowController } from "./quick-window-controller";
+import {
+  ElectronQuickWindowPlatformAdapter,
+  TestQuickWindowPlatformAdapter
+} from "./quick-window-platform-adapter";
 
 const testMode = process.env.PROMPT_MANAGER_TEST_MODE === "1";
+if (testMode && process.platform === "darwin") {
+  app.setActivationPolicy("accessory");
+}
 const dataDirectory =
   testMode && process.env.PROMPT_MANAGER_DATA_DIR
     ? process.env.PROMPT_MANAGER_DATA_DIR
@@ -65,8 +73,35 @@ const readyManagementWindows = new WeakSet<BrowserWindow>();
 let applicationQuitRequested = false;
 let applicationQuitApproved = false;
 let managementWindow: BrowserWindow | null = null;
-let quickWindow: BrowserWindow | null = null;
+let testManagementWindowVisible = false;
 let quickRetrievalInFlight = false;
+const testDesktopPlatform =
+  process.env.PROMPT_MANAGER_TEST_PLATFORM === "darwin" ? "darwin" : "win32";
+const testQuickWindowPlatform = testMode
+  ? new TestQuickWindowPlatformAdapter(
+      testDesktopPlatform,
+      {
+        registeredShortcut:
+          process.env.PROMPT_MANAGER_TEST_REGISTERED_SHORTCUT_PATH,
+        windowPlacements:
+          process.env.PROMPT_MANAGER_TEST_WINDOW_PLACEMENTS_PATH
+      },
+      isShortcutRegistrationFailure(
+        process.env.PROMPT_MANAGER_TEST_SHORTCUT_REGISTRATION_FAILURE
+      )
+        ? process.env.PROMPT_MANAGER_TEST_SHORTCUT_REGISTRATION_FAILURE
+        : undefined
+    )
+  : null;
+const quickWindowPlatform =
+  testQuickWindowPlatform ?? new ElectronQuickWindowPlatformAdapter();
+const quickWindowController = new QuickWindowController(quickWindowPlatform, {
+  preloadPath: path.join(__dirname, "quick-preload.js"),
+  rendererPath: path.join(__dirname, "../renderer/quick.html"),
+  backgroundThrottling: !testMode,
+  isApplicationQuitApproved: () => applicationQuitApproved,
+  shouldHideOnBlur: () => !quickRetrievalInFlight
+});
 const libraryFileAdapter: LibraryFileAdapter =
   testMode &&
   process.env.PROMPT_MANAGER_TEST_EXPORT_PATH &&
@@ -102,9 +137,7 @@ const libraryFileTransfer = new LibraryFileTransfer(
   randomUUID
 );
 
-ipcMain.handle("app:current-shortcut", () =>
-  process.platform === "darwin" ? "Command + Option + P" : "Ctrl + Alt + P"
-);
+ipcMain.handle("app:shortcut-status", () => quickWindowController.shortcutStatus());
 
 ipcMain.handle("library:load", async () => {
   try {
@@ -240,7 +273,7 @@ ipcMain.handle("quick-window:retrieve", async (event, id: unknown) => {
     quickRetrievalInFlight = true;
     await library.retrievePrompt(id);
     quickRetrievalInFlight = false;
-    hideQuickWindow();
+    quickWindowController.hide();
     return { ok: true } as const;
   } catch (error) {
     quickRetrievalInFlight = false;
@@ -252,12 +285,12 @@ ipcMain.handle("quick-window:retrieve", async (event, id: unknown) => {
 });
 ipcMain.handle("quick-window:hide", (event) => {
   if (isQuickWindowSender(event.sender)) {
-    hideQuickWindow();
+    quickWindowController.hide();
   }
 });
 ipcMain.handle("quick-window:open-management", (event) => {
   if (isQuickWindowSender(event.sender)) {
-    hideQuickWindow();
+    quickWindowController.hide();
     showManagementWindow();
   }
 });
@@ -309,17 +342,18 @@ ipcMain.on("management-window:ready", (event) => {
 
 function showManagementWindow(): BrowserWindow {
   if (managementWindow && !managementWindow.isDestroyed()) {
-    managementWindow.show();
-    managementWindow.focus();
+    presentManagementWindow(managementWindow);
     return managementWindow;
   }
   const window = new BrowserWindow({
     width: 900,
     height: 640,
     title: "提示词管理",
+    show: false,
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      backgroundThrottling: !testMode,
       preload: path.join(__dirname, "preload.js")
     }
   });
@@ -328,6 +362,7 @@ function showManagementWindow(): BrowserWindow {
     testMode && process.env.PROMPT_MANAGER_TEST_FAIL_RENDERER_LOAD === "1"
       ? path.join(__dirname, "../renderer/missing.html")
       : path.join(__dirname, "../renderer/index.html");
+  window.once("ready-to-show", () => presentManagementWindow(window));
   void window.loadFile(rendererFile);
   window.on("close", (event) => {
     if (
@@ -342,63 +377,23 @@ function showManagementWindow(): BrowserWindow {
   });
   window.on("closed", () => {
     managementWindow = null;
+    testManagementWindowVisible = false;
   });
   managementWindow = window;
   return window;
 }
 
-function showQuickWindow(): void {
-  if (quickWindow && !quickWindow.isDestroyed()) {
-    quickWindow.show();
-    quickWindow.focus();
-    quickWindow.webContents.send("quick-window:shown");
+function presentManagementWindow(window: BrowserWindow): void {
+  if (testMode) {
+    testManagementWindowVisible = true;
     return;
   }
-
-  quickWindow = new BrowserWindow({
-    width: 680,
-    height: 520,
-    title: "快捷取用",
-    show: false,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      preload: path.join(__dirname, "quick-preload.js")
-    }
-  });
-  quickWindow.on("close", (event) => {
-    if (applicationQuitApproved) {
-      return;
-    }
-    event.preventDefault();
-    hideQuickWindow();
-  });
-  quickWindow.on("closed", () => {
-    quickWindow = null;
-  });
-  quickWindow.on("blur", () => {
-    if (!quickRetrievalInFlight) {
-      hideQuickWindow();
-    }
-  });
-  quickWindow.once("ready-to-show", () => {
-    quickWindow?.show();
-    quickWindow?.focus();
-    quickWindow?.webContents.send("quick-window:shown");
-  });
-  void quickWindow.loadFile(path.join(__dirname, "../renderer/quick.html"));
-}
-
-function hideQuickWindow(): void {
-  if (!quickWindow || quickWindow.isDestroyed()) {
-    return;
-  }
-  quickWindow.webContents.send("quick-window:reset-query");
-  quickWindow.hide();
+  window.show();
+  window.focus();
 }
 
 function isQuickWindowSender(sender: WebContents): boolean {
-  return BrowserWindow.fromWebContents(sender) === quickWindow;
+  return quickWindowController.isSender(sender);
 }
 
 function isManagementWindowSender(sender: WebContents): boolean {
@@ -406,13 +401,67 @@ function isManagementWindowSender(sender: WebContents): boolean {
 }
 
 void app.whenReady().then(() => {
+  quickWindowController.registerDefaultShortcut();
   showManagementWindow();
 });
 
 if (testMode) {
   (app as NodeJS.EventEmitter).on(
     "prompt-manager:test-open-quick-window",
-    showQuickWindow
+    () => quickWindowController.show()
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-trigger-global-shortcut",
+    () => testQuickWindowPlatform?.triggerShortcut()
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-set-quick-window-foreground",
+    (foreground: unknown) => {
+      if (typeof foreground === "boolean") {
+        testQuickWindowPlatform?.setWindowForeground(foreground);
+      }
+    }
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-set-active-display-work-area",
+    (workArea: unknown) => {
+      if (isRectangle(workArea)) {
+        testQuickWindowPlatform?.setActiveDisplayWorkArea(workArea);
+      }
+    }
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-blur-quick-window",
+    () => testQuickWindowPlatform?.triggerWindowBlur()
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-hide-management-window",
+    () => {
+      testManagementWindowVisible = false;
+      managementWindow?.hide();
+    }
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-read-management-window-visible",
+    (respond: unknown) => {
+      if (typeof respond === "function") respond(testManagementWindowVisible);
+    }
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-read-quick-window-visible",
+    (respond: unknown) => {
+      if (typeof respond === "function") {
+        respond(quickWindowController.isVisible());
+      }
+    }
+  );
+  (app as NodeJS.EventEmitter).on(
+    "prompt-manager:test-read-quick-window-presentation-state",
+    (respond: unknown) => {
+      if (typeof respond === "function") {
+        respond(testQuickWindowPlatform?.windowPresentationState() ?? "hidden");
+      }
+    }
   );
 }
 
@@ -455,6 +504,25 @@ function isOrganizationChoice(input: unknown): boolean {
     (choice.type === "existing" && typeof choice.id === "string") ||
     (choice.type === "new" && typeof choice.name === "string")
   );
+}
+
+function isRectangle(
+  input: unknown
+): input is { x: number; y: number; width: number; height: number } {
+  if (typeof input !== "object" || input === null) return false;
+  const value = input as Record<string, unknown>;
+  return (
+    typeof value.x === "number" &&
+    typeof value.y === "number" &&
+    typeof value.width === "number" &&
+    typeof value.height === "number"
+  );
+}
+
+function isShortcutRegistrationFailure(
+  input: unknown
+): input is "return-false" | "throw" {
+  return input === "return-false" || input === "throw";
 }
 
 function isSearchScope(input: unknown): input is SearchScope {

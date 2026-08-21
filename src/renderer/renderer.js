@@ -466,7 +466,8 @@ promptForm.addEventListener("submit", async (event) => {
 searchInput.addEventListener("input", () => void runSearch());
 searchScopes.addEventListener("change", () => void runSearch());
 
-void window.promptManager.getCurrentShortcut().then((shortcut) => {
-  currentShortcut.textContent = `当前全局快捷键：${shortcut}`;
+void window.promptManager.getShortcutStatus().then((status) => {
+  currentShortcut.textContent = `当前全局快捷键：${status.label}`;
+  if (status.error) showError(status.error);
 });
 void refreshLibrary();

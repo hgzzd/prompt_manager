@@ -19,6 +19,27 @@ type ApplicationFixture = {
   ) => Promise<ElectronApplication>;
   seedLibrary: (library: LocalLibrary) => Promise<void>;
   openQuickWindow: (application: ElectronApplication) => Promise<Page>;
+  blurQuickWindow: (application: ElectronApplication) => Promise<void>;
+  hideManagementWindow: (application: ElectronApplication) => Promise<void>;
+  isManagementWindowVisible: (
+    application: ElectronApplication
+  ) => Promise<boolean>;
+  triggerGlobalShortcut: (application: ElectronApplication) => Promise<void>;
+  readRegisteredShortcut: () => Promise<string>;
+  setQuickWindowForeground: (
+    application: ElectronApplication,
+    foreground: boolean
+  ) => Promise<void>;
+  readQuickWindowPresentationState: (
+    application: ElectronApplication
+  ) => Promise<"hidden" | "background" | "foreground" | "unavailable">;
+  setActiveDisplayWorkArea: (
+    application: ElectronApplication,
+    workArea: { x: number; y: number; width: number; height: number }
+  ) => Promise<void>;
+  readQuickWindowPlacements: () => Promise<
+    Array<{ x: number; y: number; width: number; height: number }>
+  >;
   isQuickWindowVisible: (application: ElectronApplication) => Promise<boolean>;
   readClipboardText: () => Promise<string | null>;
   seedClipboardText: (text: string) => Promise<void>;
@@ -86,9 +107,24 @@ export const test = base.extend<ApplicationFixture>({
             dataDirectory,
             "backup-started.txt"
           ),
+          PROMPT_MANAGER_TEST_REGISTERED_SHORTCUT_PATH: path.join(
+            dataDirectory,
+            "registered-shortcut.txt"
+          ),
+          PROMPT_MANAGER_TEST_WINDOW_PLACEMENTS_PATH: path.join(
+            dataDirectory,
+            "window-placements.json"
+          ),
           ...overrides
         }
       });
+      const closeElectronApplication = application.close.bind(application);
+      application.close = async () => {
+        await application
+          .evaluate(({ app }) => app.exit())
+          .catch(() => undefined);
+        await closeElectronApplication().catch(() => undefined);
+      };
       applications.push(application);
       return application;
     });
@@ -118,13 +154,7 @@ export const test = base.extend<ApplicationFixture>({
       await expect.poll(async () =>
         Promise.all(application.windows().map((window) => window.title()))
       ).toContain("快捷取用");
-      await expect.poll(() =>
-        application.evaluate(({ BrowserWindow }) =>
-          BrowserWindow.getAllWindows().some(
-            (window) => window.getTitle() === "快捷取用" && window.isVisible()
-          )
-        )
-      ).toBe(true);
+      await expect.poll(() => readTestWindowVisibility(application, "quick")).toBe(true);
       for (const window of application.windows()) {
         if ((await window.title()) === "快捷取用") {
           return window;
@@ -133,14 +163,73 @@ export const test = base.extend<ApplicationFixture>({
       throw new Error("quick window did not open");
     });
   },
-  isQuickWindowVisible: async ({}, use) => {
+  blurQuickWindow: async ({}, use) => {
+    await use(async (application) => {
+      await application.evaluate(({ app }) => {
+        app.emit("prompt-manager:test-blur-quick-window");
+      });
+    });
+  },
+  hideManagementWindow: async ({}, use) => {
+    await use(async (application) => {
+      await application.evaluate(({ app }) => {
+        app.emit("prompt-manager:test-hide-management-window");
+      });
+    });
+  },
+  isManagementWindowVisible: async ({}, use) => {
+    await use((application) => readTestWindowVisibility(application, "management"));
+  },
+  triggerGlobalShortcut: async ({}, use) => {
+    await use(async (application) => {
+      await application.evaluate(({ app }) => {
+        app.emit("prompt-manager:test-trigger-global-shortcut");
+      });
+    });
+  },
+  readRegisteredShortcut: async ({ dataDirectory }, use) => {
+    await use(() =>
+      readFile(path.join(dataDirectory, "registered-shortcut.txt"), "utf8")
+    );
+  },
+  setQuickWindowForeground: async ({}, use) => {
+    await use(async (application, foreground) => {
+      await application.evaluate(({ app }, value) => {
+        app.emit("prompt-manager:test-set-quick-window-foreground", value);
+      }, foreground);
+    });
+  },
+  readQuickWindowPresentationState: async ({}, use) => {
     await use((application) =>
-      application.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().some(
-          (window) => window.getTitle() === "快捷取用" && window.isVisible()
+      application.evaluate(({ app }) =>
+        new Promise<"hidden" | "background" | "foreground" | "unavailable">(
+          (resolve) => {
+            const handled = app.emit(
+              "prompt-manager:test-read-quick-window-presentation-state",
+              resolve
+            );
+            if (!handled) resolve("unavailable");
+          }
         )
       )
     );
+  },
+  setActiveDisplayWorkArea: async ({}, use) => {
+    await use(async (application, workArea) => {
+      await application.evaluate(({ app }, value) => {
+        app.emit("prompt-manager:test-set-active-display-work-area", value);
+      }, workArea);
+    });
+  },
+  readQuickWindowPlacements: async ({ dataDirectory }, use) => {
+    await use(async () =>
+      JSON.parse(
+        await readFile(path.join(dataDirectory, "window-placements.json"), "utf8")
+      )
+    );
+  },
+  isQuickWindowVisible: async ({}, use) => {
+    await use((application) => readTestWindowVisibility(application, "quick"));
   },
   readClipboardText: async ({ dataDirectory }, use) => {
     await use(async () => {
@@ -277,3 +366,14 @@ export const test = base.extend<ApplicationFixture>({
 });
 
 export { expect };
+
+async function readTestWindowVisibility(
+  application: ElectronApplication,
+  windowType: "management" | "quick"
+): Promise<boolean> {
+  return application.evaluate(({ app }, type) =>
+    new Promise<boolean>((resolve) => {
+      app.emit(`prompt-manager:test-read-${type}-window-visible`, resolve);
+    }), windowType
+  );
+}
